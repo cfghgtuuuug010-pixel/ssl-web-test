@@ -1,0 +1,12 @@
+{
+  "name":"Samokat Stunt Legend",
+  "short_name":"SSL",
+  "description":"Тестовая версия Samokat Stunt Legend для браузера",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "orientation":"landscape",
+  "background_color":"#090c12",
+  "theme_color":"#090c12",
+  "icons":[{"src":"icon.png","sizes":"any","type":"image/png"}]
+}
