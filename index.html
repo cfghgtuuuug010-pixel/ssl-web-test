@@ -24,7 +24,7 @@
       font:600 16px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
       -webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
     [hidden]{display:none!important}
-    #stage{position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    #stage{position:absolute;inset:0;padding-inline:max(env(safe-area-inset-left),env(safe-area-inset-right));
       display:grid;place-items:center;overflow:hidden}
     canvas{display:block;position:absolute;outline:none;border:none;touch-action:none}
     main{position:absolute;inset:0;display:flex;align-items:center;isolation:isolate;
@@ -53,6 +53,12 @@
     progress::-webkit-progress-bar{background:#555961}
     progress::-webkit-progress-value{background:#ff8b41}
     #turn{display:none}
+    #tip{margin-top:12px;font-size:clamp(12px,1.35vw,16px);font-weight:500;max-width:34ch}
+    @media(orientation:landscape) and (max-height:340px){
+      h1{font-size:12vh;margin:.22em 0}section{width:44vw}
+      button,#progress{margin-top:8px;min-height:42px}
+      #tip{margin-top:7px;line-height:1.2}
+    }
     @media(orientation:portrait){
       main{align-items:flex-end;text-align:center;padding:0 6vw max(6vh,calc(20px + env(safe-area-inset-bottom)))}
       main::before{background-size:auto 56%;background-position:76% top}
@@ -60,7 +66,7 @@
       section{width:100%}.tag{justify-content:center}h1{font-size:min(12vw,7.7vh)}
       #turn{display:block;font-size:clamp(16px,4.7vw,24px);margin-top:3vh}
       #hint{margin:auto;max-width:33ch;font-size:clamp(13px,3.8vw,16px)}
-      button,#progress{display:none}
+      button,#progress,#tip{display:none}
     }
     @media(prefers-reduced-motion:reduce){section{animation:none}button{transition:none}}
   </style>
@@ -75,16 +81,21 @@
       <p id="turn">Поверните телефон горизонтально</p>
       <button id="launch" type="button">Запустить игру</button>
       <div id="progress" hidden><p role="status" id="status">Загружаем игру…</p><progress id="bar" max="100"></progress></div>
+      <p id="tip" hidden>Без панелей браузера в Safari<br>«Поделиться» → «На экран Домой»</p>
     </section>
   </main>
   <noscript>Для запуска игры включите JavaScript в Safari.</noscript>
   <script src="index.js"></script>
   <script>
   'use strict';
-  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4529920,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
+  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4534112,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
   const el=id=>document.getElementById(id);
   const canvas=el('canvas'), stage=el('stage'), cover=el('cover'), launch=el('launch');
   const portrait=matchMedia('(orientation:portrait)');
+  window.sslFps=new URLSearchParams(location.search).get('fps')==='1';
+  const mobile=matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0;
+  const standalone=navigator.standalone || matchMedia('(display-mode:standalone)').matches;
+  if(mobile && !standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) el('tip').hidden=false;
   let started=false, ready=false, failed=false;
   function pauseGame(){
     if(ready) window.dispatchEvent(new Event('ssl-pause'));
@@ -93,15 +104,20 @@
     if(portrait.matches && cover.hidden) pauseGame();
     cover.hidden=ready && !portrait.matches;
     if(portrait.matches) return;
-    // Keep WebKit's drawing buffer alive across rotation and Safari toolbar changes.
-    const ratio=started?canvas.width/canvas.height:Math.min(2.6,Math.max(16/9,stage.clientWidth/stage.clientHeight));
-    const w=Math.min(stage.clientWidth,Math.round(stage.clientHeight*ratio));
-    const h=Math.min(stage.clientHeight,Math.round(w/ratio));
-    if(!w||!h) return;
+    const inset=parseFloat(getComputedStyle(stage).paddingLeft)||0;
+    const w=stage.clientWidth;
+    const h=Math.min(stage.clientHeight,Math.floor((w-2*inset)*9/16));
+    if(w<=0||h<=0) return;
     canvas.style.width=w+'px'; canvas.style.height=h+'px';
+    // Keep WebKit's drawing buffer alive. Godot adjusts the view when Safari moves its bars.
     if(!started){
-      const scale=Math.min(devicePixelRatio||1,1920/w,900/h);
+      const scale=mobile?Math.min(devicePixelRatio||1,1.5,1200/w,540/h):Math.min(devicePixelRatio||1,1920/w,900/h);
       canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+    }
+    const width=Math.round(1080*w/h), safe=Math.ceil(1080*inset/h);
+    if(width!==window.sslWidth || safe!==window.sslSafe){
+      window.sslWidth=width;window.sslSafe=safe;
+      window.dispatchEvent(new Event('ssl-resize'));
     }
   }
   new ResizeObserver(resize).observe(stage);
@@ -121,14 +137,19 @@
   launch.addEventListener('click',async()=>{
     if(failed){location.reload();return}
     if(started || portrait.matches) return;
+    if(mobile && !standalone && document.fullscreenEnabled && document.documentElement.requestFullscreen){
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
     resize();started=true;launch.hidden=true;el('progress').hidden=false;
     try{
       if(!window.Engine) throw new Error('Engine not loaded');
       if(Engine.getMissingFeatures({threads:false}).length){
         fail('Нужны WebGL 2 и WebAssembly. Откройте ссылку в актуальной версии Safari.');return;
       }
-      const engine=new Engine(config);
-      await engine.startGame({canvas,canvasResizePolicy:0,
+      const pack='index.pck?v=6FCBA0EBD4EE';
+      config.fileSizes[pack]=config.fileSizes['index.pck'];
+      const engine=new Engine({...config,canvas,canvasResizePolicy:0,
+        args:['--main-pack','index.pck',...config.args],
         onExit:()=>fail('Игра закрыта. Можно запустить её снова.'),
         onProgress:(loaded,total)=>{
           if(!total)return;
@@ -136,6 +157,8 @@
           el('bar').value=value;
           el('status').textContent=value<100?'Загрузка игры · '+value+'%':'Готовим гараж…';
         }});
+      await Promise.all([engine.init(config.executable),engine.preloadFile(pack,'index.pck')]);
+      await engine.start();
       if(failed)return;
       ready=true;resize();canvas.focus();
     }catch(error){
