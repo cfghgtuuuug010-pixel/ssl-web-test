@@ -27,6 +27,7 @@
     #stage{position:absolute;inset:0;padding-inline:max(env(safe-area-inset-left),env(safe-area-inset-right));
       display:grid;place-items:center;overflow:hidden}
     canvas{display:block;position:absolute;outline:none;border:none;touch-action:none}
+    #keys{pointer-events:none}
     main{position:absolute;inset:0;display:flex;align-items:center;isolation:isolate;
       padding:0 calc(env(safe-area-inset-right) + 6vw) 0 calc(env(safe-area-inset-left) + 6vw)}
     main::before,main::after{content:"";position:absolute;inset:0;z-index:-1}
@@ -72,10 +73,10 @@
   </style>
 </head>
 <body>
-  <div id="stage"><canvas id="canvas" tabindex="0" aria-label="Samokat Stunt Legend"></canvas></div>
+  <div id="stage"><canvas id="canvas" tabindex="0" aria-label="Samokat Stunt Legend"></canvas><canvas id="keys" aria-hidden="true" hidden></canvas></div>
   <main id="cover">
     <section data-enter>
-      <p class="tag">Веб-тест · 3.1.2</p>
+      <p class="tag">Веб-тест · 3.1.2 <span id="build"></span></p>
       <h1>Samokat<br>Stunt <span>Legend</span></h1>
       <p id="hint">Гостевой режим. Прогресс хранится в этом браузере.</p>
       <p id="turn">Поверните телефон горизонтально</p>
@@ -85,15 +86,46 @@
     </section>
   </main>
   <noscript>Для запуска игры включите JavaScript в Safari.</noscript>
-  <script src="index.js"></script>
+  <script src="index.js?v=7BD7C6102513"></script>
   <script>
   'use strict';
-  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4534112,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
+  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4539184,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
   const el=id=>document.getElementById(id);
   const canvas=el('canvas'), stage=el('stage'), cover=el('cover'), launch=el('launch');
   const portrait=matchMedia('(orientation:portrait)');
-  window.sslFps=new URLSearchParams(location.search).get('fps')==='1';
   const mobile=matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0;
+  const options=new URLSearchParams(location.search);
+  window.sslLite=options.has('lite')?options.get('lite')==='1':mobile;
+  window.sslFps=options.has('fps')?options.get('fps')==='1':window.sslLite;
+  el('build').textContent=window.sslLite?'LITE 3':'WEB 3';
+  // Godot owns input. Only repaint the transparent keys when the layout or a button changes.
+  const keys=el('keys');
+  let buttons=[];
+  window.sslKeys=data=>{
+    buttons=JSON.parse(data);
+    keys.hidden=!buttons.length;
+    if(keys.hidden)return;
+    const ctx=keys.getContext('2d');
+    ctx.setTransform(keys.width/window.sslWidth,0,0,keys.height/1080,0,0);
+    ctx.clearRect(0,0,window.sslWidth,1080);
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const [id,title,x,y,w,h,active,size] of buttons){
+      const gas=id==='gas',cx=x+w/2,cy=y+h/2;
+      ctx.fillStyle=gas?(active?'#ffdec1':'#ff781e'):(active?'#ff802d':'rgba(16,24,37,.85)');
+      ctx.strokeStyle=active?'white':'rgba(255,255,255,.55)';ctx.lineWidth=3;
+      ctx.beginPath();
+      if(ctx.roundRect)ctx.roundRect(x,y,w,h,34);else ctx.rect(x,y,w,h);
+      ctx.fill();ctx.stroke();
+      ctx.fillStyle=active||gas?'#141923':'white';
+      const icon=id==='restart'?'↻':'';
+      const mark=gas||id==='pull'?'///':id==='brake'||id==='front'?'Ⅱ':'';
+      if(id==='pause'){for(const dx of [-16,5])ctx.fillRect(cx+dx,cy-19,11,38);continue}
+      ctx.font='bold '+(icon?64:size)+'px -apple-system,Arial,sans-serif';
+      ctx.fillText(icon||title,cx,cy+(mark?20:2),w-20);
+      if(mark==='Ⅱ'){for(const dx of [-14,5])ctx.fillRect(cx+dx,cy-38,9,21)}
+      if(mark==='///'){ctx.font='900 38px Arial,sans-serif';ctx.fillText(mark,cx,cy-26);}
+    }
+  };
   const standalone=navigator.standalone || matchMedia('(display-mode:standalone)').matches;
   if(mobile && !standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) el('tip').hidden=false;
   let started=false, ready=false, failed=false;
@@ -111,8 +143,13 @@
     canvas.style.width=w+'px'; canvas.style.height=h+'px';
     // Keep WebKit's drawing buffer alive. Godot adjusts the view when Safari moves its bars.
     if(!started){
-      const scale=mobile?Math.min(devicePixelRatio||1,1.5,1200/w,540/h):Math.min(devicePixelRatio||1,1920/w,900/h);
+      const scale=window.sslLite?Math.min(1,864/w,396/h):mobile?Math.min(devicePixelRatio||1,1.5,1200/w,540/h):Math.min(devicePixelRatio||1,1920/w,900/h);
       canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+    }
+    const keyScale=Math.min(2,2048/w,1024/h);
+    if(window.sslLite && (keys.style.width!==w+'px' || keys.style.height!==h+'px')){
+      keys.width=Math.round(w*keyScale);keys.height=Math.round(h*keyScale);keys.style.width=w+'px';keys.style.height=h+'px';
+      if(buttons.length)window.sslKeys(JSON.stringify(buttons));
     }
     const width=Math.round(1080*w/h), safe=Math.ceil(1080*inset/h);
     if(width!==window.sslWidth || safe!==window.sslSafe){
@@ -146,7 +183,7 @@
       if(Engine.getMissingFeatures({threads:false}).length){
         fail('Нужны WebGL 2 и WebAssembly. Откройте ссылку в актуальной версии Safari.');return;
       }
-      const pack='index.pck?v=6FCBA0EBD4EE';
+      const pack='index.pck?v=7BA3E5975CA9';
       config.fileSizes[pack]=config.fileSizes['index.pck'];
       const engine=new Engine({...config,canvas,canvasResizePolicy:0,
         args:['--main-pack','index.pck',...config.args],
