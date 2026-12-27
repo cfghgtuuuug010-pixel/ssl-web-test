@@ -89,7 +89,7 @@
   <script src="index.js?v=7BD7C6102513"></script>
   <script>
   'use strict';
-  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4539184,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
+  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4539280,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
   const el=id=>document.getElementById(id);
   const canvas=el('canvas'), stage=el('stage'), cover=el('cover'), launch=el('launch');
   const portrait=matchMedia('(orientation:portrait)');
@@ -104,6 +104,8 @@
   window.sslKeys=data=>{
     buttons=JSON.parse(data);
     keys.hidden=!buttons.length;
+    // At high DPI, avoid filtering the moving scene across millions of display pixels.
+    canvas.style.imageRendering=!keys.hidden && devicePixelRatio>=2?'pixelated':'';
     if(keys.hidden)return;
     const ctx=keys.getContext('2d');
     ctx.setTransform(keys.width/window.sslWidth,0,0,keys.height/1080,0,0);
@@ -146,7 +148,8 @@
       const scale=window.sslLite?Math.min(1,864/w,396/h):mobile?Math.min(devicePixelRatio||1,1.5,1200/w,540/h):Math.min(devicePixelRatio||1,1920/w,900/h);
       canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
     }
-    const keyScale=Math.min(2,2048/w,1024/h);
+    // Match the display pixel grid so WebKit can composite the cached keys at 1:1.
+    const keyScale=Math.min(devicePixelRatio||1,3,Math.sqrt(4000000/(w*h)));
     if(window.sslLite && (keys.style.width!==w+'px' || keys.style.height!==h+'px')){
       keys.width=Math.round(w*keyScale);keys.height=Math.round(h*keyScale);keys.style.width=w+'px';keys.style.height=h+'px';
       if(buttons.length)window.sslKeys(JSON.stringify(buttons));
@@ -183,7 +186,7 @@
       if(Engine.getMissingFeatures({threads:false}).length){
         fail('Нужны WebGL 2 и WebAssembly. Откройте ссылку в актуальной версии Safari.');return;
       }
-      const pack='index.pck?v=7BA3E5975CA9';
+      const pack='index.pck?v=321B3E9A113F';
       config.fileSizes[pack]=config.fileSizes['index.pck'];
       const engine=new Engine({...config,canvas,canvasResizePolicy:0,
         args:['--main-pack','index.pck',...config.args],
