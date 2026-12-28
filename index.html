@@ -29,6 +29,7 @@
     canvas{display:block;position:absolute;outline:none;border:none;touch-action:none}
     #keys{pointer-events:none}
     #fields{position:absolute;pointer-events:none}
+    #fields button{position:absolute;pointer-events:auto;touch-action:manipulation;opacity:0;margin:0;min-height:0;transform:none}
     #fields input{position:absolute;pointer-events:auto;touch-action:manipulation;user-select:text;-webkit-user-select:text;
       appearance:none;-webkit-appearance:none;margin:0;padding:0 6px;border:0;border-radius:5px;
       color:transparent;background:transparent;font:500 16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
@@ -100,7 +101,7 @@
   </div>
   <main id="cover">
     <section data-enter>
-      <p class="tag">Веб-тест · 3.1.4 <span id="build"></span></p>
+      <p class="tag">Веб-тест · 3.1.5 <span id="build"></span></p>
       <h1>Samokat<br>Stunt <span>Legend</span></h1>
       <p id="hint">Для входа в аккаунт нажми на ник в главном меню. Гостевой прогресс хранится в браузере.</p>
       <p id="turn">Поверните телефон горизонтально</p>
@@ -119,7 +120,7 @@
   <script src="index.js?v=7BD7C6102513"></script>
   <script>
   'use strict';
-  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":4542992,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
+  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":4544832,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
   const el=id=>document.getElementById(id);
   const canvas=el('canvas'), stage=el('stage'), cover=el('cover'), launch=el('launch');
   const portrait=matchMedia('(orientation:portrait)');
@@ -127,9 +128,26 @@
   const options=new URLSearchParams(location.search);
   window.sslLite=options.has('lite')?options.get('lite')==='1':mobile;
   window.sslFps=options.has('fps')?options.get('fps')==='1':window.sslLite;
-  el('build').textContent=window.sslLite?'HD 6':'WEB 6';
+  el('build').textContent=window.sslLite?'HD 7':'WEB 7';
   // Let Safari receive the original tap on the input. Godot draws the unfocused value.
   const fields=el('fields');
+  // Keep the clipboard write in Safari's original tap and report the actual result.
+  window.sslCopyButton=(x,y,w,h,title,code,done)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.setAttribute('aria-label',title);
+    Object.assign(button.style,{left:x/19.2+'%',top:y/10.8+'%',width:w/19.2+'%',height:h/10.8+'%'});
+    button.onclick=async()=>{
+      if(button.disabled)return;
+      button.disabled=true;
+      let ok=false;
+      try{await navigator.clipboard.writeText(code);ok=true}catch{}
+      button.disabled=false;
+      if(button.isConnected)done(ok);
+    };
+    fields.appendChild(button);
+    return button;
+  };
   window.sslTouchFields=mobile;
   window.sslField=(x,y,w,h,title,value,limit,secret,numeric,selectAll,changed)=>{
     const input=document.createElement('input');
@@ -274,7 +292,7 @@
       if(Engine.getMissingFeatures({threads:false}).length){
         fail('Нужны WebGL 2 и WebAssembly. Откройте ссылку в актуальной версии Safari.');return;
       }
-      const pack='index.pck?v=F7F7996CA978';
+      const pack='index.pck?v=FFE5AB1F73DF';
       config.fileSizes[pack]=config.fileSizes['index.pck'];
       const engine=new Engine({...config,canvas,canvasResizePolicy:0,
         args:['--main-pack','index.pck',...config.args],
