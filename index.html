@@ -25,9 +25,14 @@
       -webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
     [hidden]{display:none!important}
     #stage{position:absolute;inset:0;padding-inline:max(env(safe-area-inset-left),env(safe-area-inset-right));
-      display:grid;place-items:center;overflow:hidden}
+      display:grid;place-items:center;overflow:hidden;isolation:isolate}
     canvas{display:block;position:absolute;outline:none;border:none;touch-action:none}
     #keys{pointer-events:none}
+    #fields{position:absolute;pointer-events:none}
+    #fields input{position:absolute;pointer-events:auto;touch-action:manipulation;user-select:text;-webkit-user-select:text;
+      appearance:none;-webkit-appearance:none;margin:0;padding:0 6px;border:0;border-radius:5px;
+      color:transparent;background:transparent;font:500 16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+    #fields input:focus{color:white;caret-color:#ff8b41;background:#202226;outline:2px solid #ff8b41}
     main{position:absolute;inset:0;display:flex;align-items:center;isolation:isolate;
       padding:0 calc(env(safe-area-inset-right) + 6vw) 0 calc(env(safe-area-inset-left) + 6vw)}
     main::before,main::after{content:"";position:absolute;inset:0;z-index:-1}
@@ -75,6 +80,7 @@
       #tip{margin-top:7px;line-height:1.2}
     }
     @media(orientation:portrait){
+      #fields{display:none}
       main{align-items:flex-end;text-align:center;padding:0 6vw max(6vh,calc(20px + env(safe-area-inset-bottom)))}
       main::before{background-size:auto 56%;background-position:76% top}
       main::after{background:linear-gradient(0deg,#090c12 44%,transparent 69%)}
@@ -87,7 +93,11 @@
   </style>
 </head>
 <body>
-  <div id="stage"><canvas id="canvas" tabindex="0" aria-label="Samokat Stunt Legend"></canvas><canvas id="keys" aria-hidden="true" hidden></canvas></div>
+  <div id="stage">
+    <canvas id="canvas" tabindex="0" aria-label="Samokat Stunt Legend"></canvas>
+    <canvas id="keys" aria-hidden="true" hidden></canvas>
+    <div id="fields"></div>
+  </div>
   <main id="cover">
     <section data-enter>
       <p class="tag">Веб-тест · 3.1.4 <span id="build"></span></p>
@@ -109,7 +119,7 @@
   <script src="index.js?v=7BD7C6102513"></script>
   <script>
   'use strict';
-  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4541728,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
+  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":4542992,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
   const el=id=>document.getElementById(id);
   const canvas=el('canvas'), stage=el('stage'), cover=el('cover'), launch=el('launch');
   const portrait=matchMedia('(orientation:portrait)');
@@ -117,7 +127,44 @@
   const options=new URLSearchParams(location.search);
   window.sslLite=options.has('lite')?options.get('lite')==='1':mobile;
   window.sslFps=options.has('fps')?options.get('fps')==='1':window.sslLite;
-  el('build').textContent=window.sslLite?'HD 5':'WEB 5';
+  el('build').textContent=window.sslLite?'HD 6':'WEB 6';
+  // Let Safari receive the original tap on the input. Godot draws the unfocused value.
+  const fields=el('fields');
+  window.sslTouchFields=mobile;
+  window.sslField=(x,y,w,h,title,value,limit,secret,numeric,selectAll,changed)=>{
+    const input=document.createElement('input');
+    input.type=secret?'password':'text';
+    if(numeric)input.inputMode='numeric';
+    input.setAttribute('aria-label',title);
+    input.autocomplete='off';input.autocapitalize='none';input.spellcheck=false;
+    input.setAttribute('autocorrect','off');
+    if(limit)input.maxLength=limit;
+    input.value=value;
+    Object.assign(input.style,{left:x/19.2+'%',top:y/10.8+'%',width:w/19.2+'%',height:h/10.8+'%'});
+    input.oninput=input.onchange=()=>changed(input.value,false);
+    input.onkeydown=e=>{
+      if(e.key!=='Enter'||e.isComposing)return;
+      e.preventDefault();
+      if(input.nextElementSibling)input.nextElementSibling.focus();
+      else{input.blur();changed(input.value,true)}
+    };
+    if(selectAll)input.onfocus=()=>input.select();
+    if(fields.lastElementChild)fields.lastElementChild.enterKeyHint='next';
+    input.enterKeyHint='done';
+    fields.appendChild(input);
+    return input;
+  };
+  function fitField(){
+    const field=document.activeElement, view=window.visualViewport;
+    if(!view||!fields.contains(field)){stage.style.transform='';return}
+    const bottom=fields.offsetTop+field.offsetTop+field.offsetHeight;
+    const dy=Math.min(0,view.offsetTop+view.height-bottom-10);
+    stage.style.transform=dy?'translateY('+dy+'px)':'';
+  }
+  fields.addEventListener('focusin',fitField);
+  fields.addEventListener('focusout',()=>requestAnimationFrame(fitField));
+  window.visualViewport?.addEventListener('resize',fitField);
+  window.visualViewport?.addEventListener('scroll',fitField);
   const quality=el('quality');
   if(window.sslLite){
     quality.hidden=false;
@@ -172,12 +219,17 @@
   function resize(){
     if(portrait.matches && cover.hidden) pauseGame();
     cover.hidden=ready && !portrait.matches;
-    if(portrait.matches) return;
+    if(portrait.matches){
+      if(fields.contains(document.activeElement))document.activeElement.blur();
+      return;
+    }
     const inset=parseFloat(getComputedStyle(stage).paddingLeft)||0;
     const w=stage.clientWidth;
     const h=Math.min(stage.clientHeight,Math.floor((w-2*inset)*9/16));
     if(w<=0||h<=0) return;
     canvas.style.width=w+'px'; canvas.style.height=h+'px';
+    fields.style.width=h*16/9+'px';fields.style.height=h+'px';
+    fitField();
     // Keep WebKit's drawing buffer intact after launch. Only the scenery scales in Auto.
     const keyScale=Math.min(devicePixelRatio||1,3,Math.sqrt(4000000/(w*h)));
     if(!started){
@@ -199,7 +251,7 @@
   new ResizeObserver(resize).observe(stage);
   window.addEventListener('resize',resize);
   window.addEventListener('pageshow',resize);
-  window.addEventListener('contextmenu',event=>event.preventDefault());
+  window.addEventListener('contextmenu',event=>{if(!fields.contains(event.target))event.preventDefault()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden) pauseGame()});
   window.addEventListener('pagehide',pauseGame);
   resize();
@@ -222,7 +274,7 @@
       if(Engine.getMissingFeatures({threads:false}).length){
         fail('Нужны WebGL 2 и WebAssembly. Откройте ссылку в актуальной версии Safari.');return;
       }
-      const pack='index.pck?v=CAFD687FD847';
+      const pack='index.pck?v=F7F7996CA978';
       config.fileSizes[pack]=config.fileSizes['index.pck'];
       const engine=new Engine({...config,canvas,canvasResizePolicy:0,
         args:['--main-pack','index.pck',...config.args],
