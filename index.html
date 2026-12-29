@@ -104,7 +104,7 @@
   </div>
   <main id="cover">
     <section data-enter>
-      <p class="tag">Веб-тест · 3.2.3 <span id="build"></span></p>
+      <p class="tag">Веб-тест · 3.2.4 <span id="build"></span></p>
       <h1>Samokat<br>Stunt <span>Legend</span></h1>
       <p id="hint">Для входа в аккаунт нажми на ник в главном меню. Гостевой прогресс хранится в браузере.</p>
       <p id="turn">Поверните телефон горизонтально</p>
@@ -123,7 +123,7 @@
   <script src="index.js?v=7BD7C6102513"></script>
   <script>
   'use strict';
-  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":6879232,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
+  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":7209584,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
   const el=id=>document.getElementById(id);
   const canvas=el('canvas'), stage=el('stage'), cover=el('cover'), launch=el('launch');
   const portrait=matchMedia('(orientation:portrait)');
@@ -131,7 +131,7 @@
   const options=new URLSearchParams(location.search);
   window.sslLite=options.has('lite')?options.get('lite')==='1':mobile;
   window.sslFps=options.has('fps')?options.get('fps')==='1':window.sslLite;
-  el('build').textContent=window.sslLite?'HD 12':'WEB 12';
+  el('build').textContent=window.sslLite?'HD 13':'WEB 13';
   // Let Safari receive the original tap on the input. Godot draws the unfocused value.
   const fields=el('fields'), step=el('fieldStep');
   // Keep the clipboard write in Safari's original tap and report the actual result.
@@ -315,7 +315,7 @@
       if(Engine.getMissingFeatures({threads:false}).length){
         fail('Нужны WebGL 2 и WebAssembly. Откройте ссылку в актуальной версии Safari.');return;
       }
-      const pack='index.pck?v=8F31800A338F';
+      const pack='index.pck?v=500F63C49462';
       config.fileSizes[pack]=config.fileSizes['index.pck'];
       const engine=new Engine({...config,canvas,canvasResizePolicy:0,
         args:['--main-pack','index.pck',...config.args],
