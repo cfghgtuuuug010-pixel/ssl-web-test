@@ -34,6 +34,8 @@
       appearance:none;-webkit-appearance:none;margin:0;padding:0 6px;border:0;border-radius:5px;
       color:transparent;background:transparent;font:500 16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
     #fields input:focus{color:white;caret-color:#ff8b41;background:#202226;outline:2px solid #ff8b41}
+    #fieldStep{position:absolute;margin:0;width:78px;height:36px;min-height:0;font-size:14px;touch-action:manipulation}
+    #fieldStep::after{display:none}
     main{position:absolute;inset:0;display:flex;align-items:center;isolation:isolate;
       padding:0 calc(env(safe-area-inset-right) + 6vw) 0 calc(env(safe-area-inset-left) + 6vw)}
     main::before,main::after{content:"";position:absolute;inset:0;z-index:-1}
@@ -98,10 +100,11 @@
     <canvas id="canvas" tabindex="0" aria-label="Samokat Stunt Legend"></canvas>
     <canvas id="keys" aria-hidden="true" hidden></canvas>
     <div id="fields"></div>
+    <button id="fieldStep" type="button" hidden></button>
   </div>
   <main id="cover">
     <section data-enter>
-      <p class="tag">Веб-тест · 3.1.5 <span id="build"></span></p>
+      <p class="tag">Веб-тест · 3.1.7 <span id="build"></span></p>
       <h1>Samokat<br>Stunt <span>Legend</span></h1>
       <p id="hint">Для входа в аккаунт нажми на ник в главном меню. Гостевой прогресс хранится в браузере.</p>
       <p id="turn">Поверните телефон горизонтально</p>
@@ -120,7 +123,7 @@
   <script src="index.js?v=7BD7C6102513"></script>
   <script>
   'use strict';
-  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":4544832,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
+  const config={"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":5426608,"index.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[]};
   const el=id=>document.getElementById(id);
   const canvas=el('canvas'), stage=el('stage'), cover=el('cover'), launch=el('launch');
   const portrait=matchMedia('(orientation:portrait)');
@@ -128,9 +131,9 @@
   const options=new URLSearchParams(location.search);
   window.sslLite=options.has('lite')?options.get('lite')==='1':mobile;
   window.sslFps=options.has('fps')?options.get('fps')==='1':window.sslLite;
-  el('build').textContent=window.sslLite?'HD 7':'WEB 7';
+  el('build').textContent=window.sslLite?'HD 8':'WEB 8';
   // Let Safari receive the original tap on the input. Godot draws the unfocused value.
-  const fields=el('fields');
+  const fields=el('fields'), step=el('fieldStep');
   // Keep the clipboard write in Safari's original tap and report the actual result.
   window.sslCopyButton=(x,y,w,h,title,code,done)=>{
     const button=document.createElement('button');
@@ -149,8 +152,9 @@
     return button;
   };
   window.sslTouchFields=mobile;
-  window.sslField=(x,y,w,h,title,value,limit,secret,numeric,selectAll,changed)=>{
+  window.sslField=(x,y,w,h,title,value,limit,secret,numeric,selectAll,changed,language)=>{
     const input=document.createElement('input');
+    input.lang=language||'ru';
     input.type=secret?'password':'text';
     if(numeric)input.inputMode='numeric';
     input.setAttribute('aria-label',title);
@@ -163,7 +167,7 @@
     input.onkeydown=e=>{
       if(e.key!=='Enter'||e.isComposing)return;
       e.preventDefault();
-      if(input.nextElementSibling)input.nextElementSibling.focus();
+      if(input.nextElementSibling instanceof HTMLInputElement)input.nextElementSibling.focus();
       else{input.blur();changed(input.value,true)}
     };
     if(selectAll)input.onfocus=()=>input.select();
@@ -174,11 +178,29 @@
   };
   function fitField(){
     const field=document.activeElement, view=window.visualViewport;
-    if(!view||!fields.contains(field)){stage.style.transform='';return}
-    const bottom=fields.offsetTop+field.offsetTop+field.offsetHeight;
-    const dy=Math.min(0,view.offsetTop+view.height-bottom-10);
+    step.hidden=true;
+    if(!view||!fields.contains(field)||field.tagName!=='INPUT'||portrait.matches){stage.style.transform='';return}
+    // Safari can pan the visual viewport as well as shrink it when switching fields.
+    const top=fields.offsetTop+field.offsetTop, bottom=top+field.offsetHeight;
+    const dy=Math.max(view.offsetTop+12-top,Math.min(0,view.offsetTop+view.height-bottom-12));
     stage.style.transform=dy?'translateY('+dy+'px)':'';
+    const x=field.offsetLeft+field.offsetWidth+10;
+    if(view.height+40<stage.clientHeight && x+78<=fields.clientWidth){
+      const next=field.nextElementSibling instanceof HTMLInputElement;
+      step.textContent=field.lang==='en'?(next?'Next':'Done'):(next?'Далее':'Готово');
+      step.style.left=fields.offsetLeft+x+'px';
+      step.style.top=(top+bottom)/2-18+'px';
+      step.hidden=false;
+    }
   }
+  // Keep the input focused until click. Cancelling pointerdown also suppresses WebKit's tap.
+  step.onmousedown=e=>e.preventDefault();
+  step.onclick=()=>{
+    const field=document.activeElement;
+    if(!fields.contains(field))return;
+    if(field.nextElementSibling instanceof HTMLInputElement)field.nextElementSibling.focus();
+    else field.blur();
+  };
   fields.addEventListener('focusin',fitField);
   fields.addEventListener('focusout',()=>requestAnimationFrame(fitField));
   window.visualViewport?.addEventListener('resize',fitField);
@@ -239,6 +261,7 @@
     cover.hidden=ready && !portrait.matches;
     if(portrait.matches){
       if(fields.contains(document.activeElement))document.activeElement.blur();
+      fitField();
       return;
     }
     const inset=parseFloat(getComputedStyle(stage).paddingLeft)||0;
@@ -292,7 +315,7 @@
       if(Engine.getMissingFeatures({threads:false}).length){
         fail('Нужны WebGL 2 и WebAssembly. Откройте ссылку в актуальной версии Safari.');return;
       }
-      const pack='index.pck?v=FFE5AB1F73DF';
+      const pack='index.pck?v=995D09F38B2E';
       config.fileSizes[pack]=config.fileSizes['index.pck'];
       const engine=new Engine({...config,canvas,canvasResizePolicy:0,
         args:['--main-pack','index.pck',...config.args],
